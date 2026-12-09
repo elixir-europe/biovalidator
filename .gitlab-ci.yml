@@ -1,86 +1,54 @@
-variables:
-  DOCKER_DRIVER: overlay2
-  DOCKER_TLS_CERTDIR: ""
-  DOCKER_TAG: $CI_COMMIT_REF_SLUG-$CI_COMMIT_SHORT_SHA
-  DOCKER_IMAGE_NAME: $CI_REGISTRY_IMAGE:$DOCKER_TAG
-  DOCKER_PULL_SECRET: docker-registry-secret
-  DOCKER_AUTH_CONFIG: $DOCKER_CONFIG_JSON
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
 
 stages:
-  - build
-  - deploy
+  - test
+  - build-containers
 
-build_docker_image:
-  image: docker:latest
+variables:
+  # Also used by the GitHub rehearsal and rendered-manifest validation.
+  CI_NODE_IMAGE: node:26.12.1-bookworm-slim@sha256:28147155d47dc31abe0a46e0d12b59b2fb3d0a2dcc5dc65fce76a074180b16fe
+
+internal-tests:
+  stage: test
+  image: $CI_NODE_IMAGE
+  script:
+    - sh scripts/ci/check-internal.sh
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - when: manual
+      allow_failure: false
+
+docker-build:
+  stage: build-containers
+  image: docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb
   services:
-    - docker:dind
-  stage: build
+    - name: docker:29.9.2-dind@sha256:9e79b879b177fbd72c34376a3dd3d91747da5db49e1f560f76aea59561471977
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+  before_script:
+    - sh scripts/ci/wait-docker.sh
   script:
-    - echo "$CI_DEPLOY_PASSWORD" | docker login $CI_REGISTRY -u $CI_DEPLOY_USER --password-stdin
-    - echo $DOCKER_IMAGE_NAME
-    - docker build -t $DOCKER_IMAGE_NAME .
-    - docker push $DOCKER_IMAGE_NAME
+    - sh scripts/ci/verify-image.sh
+    - sh scripts/ci/publish-image.sh
+
+  artifacts:
+    paths:
+      - deployment-immutable.yaml
+
   after_script:
-    - docker logout ${CI_REGISTRY}
+    - docker logout dockerhub.ebi.ac.uk || true
 
-deploy_dev:
-  variables:
-    NAMESPACE: biosamples-dev
-    HOST: wwwint.ebi.ac.uk
-  environment:
-    name: dev
-    url: https://wwwint.ebi.ac.uk/biosamples/biovalidator
-  when: manual
-  extends: .kube_deploy_script
+  rules:
+    # Publish the default branch only after successful earlier stages:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: on_success
 
-deploy_test:
-  variables:
-    NAMESPACE: biosamples-test
-    HOST: wwwdev.ebi.ac.uk
-  environment:
-    name: test
-    url: https://wwwdev.ebi.ac.uk/biosamples/biovalidator
-  only:
-    - main
-    - dev
-  when: manual
-  extends: .kube_deploy_script
-
-deploy_prod:
-  variables:
-    NAMESPACE: biosamples-prod
-    HOST: www.ebi.ac.uk
-  environment:
-    name: prod
-    url: https://www.ebi.ac.uk/biosamples/biovalidator
-  only:
-    - main
-  when: manual
-  extends: .kube_deploy_script
-
-# todo discuss: do we need AIT biovalidator to share with others?
-# todo discuss: what are the options to make biosamples internal only: remove ingress and make service=ClusterIP?
-#deploy_prod_ait:
-#  variables:
-#    NAMESPACE: ait-prod
-#    HOST: www.ebi.ac.uk
-#  environment:
-#    name: prod-ait
-#    url: https://www.ebi.ac.uk/ait/biovalidator
-#  when: manual
-#  extends: .kube_deploy_script
-
-.kube_deploy_script:
-  stage: deploy
-  image: dtzar/helm-kubectl
-  script:
-    - kubectl create namespace $NAMESPACE || true
-    - kubectl config set-context --current --namespace=${NAMESPACE}
-    - kubectl delete secret $DOCKER_PULL_SECRET || true
-    - kubectl create secret docker-registry $DOCKER_PULL_SECRET --docker-server=$CI_REGISTRY --docker-username=$CI_DEPLOY_USER --docker-password=$CI_DEPLOY_PASSWORD
-    - envsubst < deployment.yaml > kubernetes.yaml
-    - kubectl apply -f kubernetes.yaml
-    - envsubst < ingress_template.yaml > ingress.yaml
-    - cat ingress.yaml
-    - kubectl apply -f ingress.yaml
-    - kubectl rollout restart deployments biovalidator
+    # For all other branches, run only when explicitly asked:
+    - when: manual

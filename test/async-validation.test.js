@@ -1,6 +1,18 @@
+jest.mock("axios");
+
 const fs = require("fs");
+const axios = require("axios");
 const BioValidator = require("../src/core/biovalidator-core")
-const biovalidator = new BioValidator();
+const {installDefaultOlsMock} = require("./olsTestUtils");
+let biovalidator;
+
+beforeEach(() => {
+  axios.mockReset();
+  installDefaultOlsMock(axios, {
+    notFoundTerms: ["http://purl.obolibrary.org/obo/UO_0000033"]
+  });
+  biovalidator = new BioValidator();
+});
 
 test(" -> isChildTermOf Schema", () => {
   let inputSchema = fs.readFileSync("examples/schemas/isChildTerm-schema.json", "utf-8");

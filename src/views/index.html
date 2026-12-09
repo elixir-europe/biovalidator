@@ -1,238 +1,123 @@
-<!DOCTYPE html>
-<!--[if lt IE 7]>
-<html class="lt-ie9 lt-ie8 lt-ie7" lang="en" dir="ltr"><![endif]-->
-<!--[if IE 7]>
-<html class="lt-ie9 lt-ie8" lang="en" dir="ltr"><![endif]-->
-<!--[if IE 8]>
-<html class="lt-ie9" lang="en" dir="ltr"><![endif]-->
-<!--[if gt IE 8]><!-->
-<html dir="ltr" lang="en"
-      prefix="content: http://purl.org/rss/1.0/modules/content/ dc: http://purl.org/dc/terms/ foaf: http://xmlns.com/foaf/0.1/ og: http://ogp.me/ns# rdfs: http://www.w3.org/2000/01/rdf-schema# sioc: http://rdfs.org/sioc/ns# sioct: http://rdfs.org/sioc/types# skos: http://www.w3.org/2004/02/skos/core# xsd: http://www.w3.org/2001/XMLSchema#">
-<!--<![endif]-->
-
+<!doctype html>
+<html lang="en">
 <head>
-    <meta charset="utf-8" />
-    <link href="/home" rel="canonical" />
-    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
-    <meta content="width" name="MobileOptimized" />
-    <meta content="1" name="HandheldFriendly" />
-    <meta content="yes" name="apple-mobile-web-app-capable" />
-    <title>Bio-validator</title>
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/css/bootstrap.min.css" rel="stylesheet"
-          integrity="sha384-wEmeIV1mKuiNpC+IOBjI7aAzPcEZeedi5yW5f2yOq55WWLwNGmvvx4Um1vskeMj0" crossorigin="anonymous">
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.min.js"
-            integrity="sha384-lpyLfhYuitXl2zRZ5Bn2fqnhNAKOAaM/0Kr9laMspuaMiZfGmfwRNFh8HlMy49eQ"
-            crossorigin="anonymous"></script>
-    <style>
-        .container {
-            max-width: 960px;
-        }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="biovalidator-csp-nonce" content="__BIOVALIDATOR_CSP_NONCE__">
+    <title>EGA Biovalidator endpoint</title>
+    <link rel="stylesheet" href="assets/ui.min.css">
 </head>
-
 <body class="bg-light">
-<div class="container ">
+<div class="container">
     <main>
         <div class="py-5 text-center">
-            <h1>ELIXIR biovalidator</h1>
+            <img class="brand-logo" src="assets/ega-logo.png" alt="EGA logo">
+            <h1>EGA Biovalidator endpoint</h1>
             <p class="lead">
-                ElIXIR biovalidator is an extended JSON Schema validator supporting use cases related to life sciences.
-                The biovalidator is based on popular JavaScript library AJV.
+                Validate FEGA/EGA metadata JSON against JSON Schema using Biovalidator.
+                Minimal valid examples can be fetched from the FEGA metadata schema repository on demand.
             </p>
         </div>
-        <div class="mb-3 d-flex justify-content-center">
-            <button class="btn btn-outline-secondary mx-1 w-25" id="load">Load sample data</button>
-            <button class="btn btn-primary mx-1 w-25" type="submit" id="validate">Validate</button>
+
+        <div class="mb-3">
+            <div class="input-group">
+                <div class="example-picker" id="example-picker">
+                    <button class="form-select example-picker-toggle" type="button" id="example-select"
+                            role="combobox" aria-haspopup="listbox" aria-expanded="false"
+                            aria-controls="example-options" aria-label="FEGA minimal valid example" disabled>
+                        Fetch examples to populate this list
+                    </button>
+                    <div class="example-picker-menu" id="example-options" role="listbox"
+                         aria-label="FEGA minimal valid examples" hidden>
+                        <div class="example-picker-header" role="presentation">
+                            <span>Schema</span>
+                            <span>Filename</span>
+                        </div>
+                        <div class="example-picker-items"></div>
+                    </div>
+                </div>
+                <button class="btn btn-outline-secondary" type="button" id="fetch-examples"
+                        data-tooltip="Fetch minimal valid FEGA examples.">Fetch examples</button>
+                <button class="btn btn-outline-secondary" type="button" id="load-example" disabled
+                        data-tooltip="Fetch examples, then select one to load.">Load example</button>
+                <button class="btn btn-primary" type="button" id="validate" disabled
+                        data-tooltip="Check the JSON syntax in both editors before validating.">Validate</button>
+            </div>
+            <div class="form-text" id="examples-message" role="status"></div>
         </div>
+
         <div class="row g-5">
             <div class="col-lg-7">
                 <form>
                     <div class="mb-3">
-                        <label class="form-label" for="input">Schema:</label>
-                        <textarea class="form-control" id="input" name="input"
-                                  placeholder="Enter your JSON schema or a URL to your schema here..." rows="12"
-                                  required></textarea>
-                        <div class="invalid-feedback">
-                            Please enter a valid schema in the textarea.
+                        <div class="editor-toolbar">
+                            <label class="field-heading" for="schema-input">Schema</label>
+                            <button class="btn btn-sm btn-outline-secondary" type="button"
+                                    data-format-editor="schema" data-tooltip="Enter JSON before formatting."
+                                    disabled>Format</button>
                         </div>
+                        <textarea class="form-control" id="schema-input" data-json-editor="schema"
+                                  placeholder="Enter your JSON Schema here…" rows="12" required></textarea>
+                        <div class="editor-host" id="schema-editor"></div>
+                        <div class="editor-status text-muted" id="schema-status" role="status" aria-live="polite"></div>
                     </div>
+
                     <div class="mb-3">
-                        <label class="form-label" for="input2">Data:</label>
-                        <div class="input-group has-validation"></div>
-                        <textarea class="form-control" id="input2" name="input2"
-                                  placeholder="Enter JSON instance to validate against the schema..." rows="12"
-                                  required></textarea>
-                        <div class="invalid-feedback">
-                            Please enter valid data in the textarea.
+                        <div class="editor-toolbar">
+                            <label class="field-heading" for="data-input">Data</label>
+                            <button class="btn btn-sm btn-outline-secondary" type="button"
+                                    data-format-editor="data" data-tooltip="Enter JSON before formatting."
+                                    disabled>Format</button>
                         </div>
+                        <textarea class="form-control" id="data-input" data-json-editor="data"
+                                  placeholder="Enter JSON data to validate against the schema…" rows="12" required></textarea>
+                        <div class="editor-host" id="data-editor"></div>
+                        <div class="editor-status text-muted" id="data-status" role="status" aria-live="polite"></div>
                     </div>
                 </form>
             </div>
+
             <div class="col-lg-5">
-                <label class="form-label">Validation results:</label>
-                <div class="card">
+                <div class="field-heading mb-2">Validation results</div>
+                <div class="card result-panel">
                     <div class="card-body">
-                        <span id="failed" style="display: none;color : red;">INVALID</span>
-                        <span id="valid" style="display: none;color : green;">VALID</span>
-                        <div id="results"></div>
+                        <strong id="failed" class="text-danger" hidden>INVALID</strong>
+                        <strong id="valid" class="text-success" hidden>VALID</strong>
+                        <div id="results" aria-live="polite"></div>
                     </div>
                 </div>
-
             </div>
         </div>
+
+        <section class="docs-panel">
+            <h2>About this endpoint</h2>
+            <p>
+                This service uses Biovalidator to validate FEGA/EGA metadata JSON against JSON Schema.
+                Paste a schema and a JSON document, or fetch the current minimal valid examples from the
+                FEGA metadata schema repository and load one into the editor.
+            </p>
+            <p>
+                The fetched examples are request wrappers with top-level <code>schema</code> and <code>data</code>
+                fields. The schema commonly points to the FEGA schema repository with <code>$ref</code>, while the
+                data field contains the JSON metadata instance that will be validated.
+            </p>
+            <p>
+                More information is available in the
+                <a href="https://github.com/EbiEga/biovalidator" target="_blank" rel="noopener">Biovalidator repository</a>,
+                the <a href="https://github.com/EGA-archive/fega-metadata-schema" target="_blank" rel="noopener">FEGA metadata schema repository</a>,
+                and the <a href="https://github.com/EGA-archive/fega-metadata-schema/blob/main/docs/FEGA-metadata-technical-report.md" target="_blank" rel="noopener">FEGA metadata technical report</a>.
+            </p>
+            <p class="privacy-notice">
+                Do not submit identifiable or confidential metadata. Biological terms and identifiers may be
+                sent to external services (OLS, ENA and identifiers.org), and submitted values may appear in
+                operational logs.
+            </p>
+        </section>
     </main>
     <footer class="my-5 text-muted text-center text-small">
         <p class="mb-1">Apache License 2.0</p>
     </footer>
 </div>
+<script src="assets/ui.min.js"></script>
 </body>
-<script>
-
-    function error_report(response) {
-        for (let i = 0; i < response.length; i++) {
-            const dataPath = response[i].dataPath.substr(1);
-            const errors = response[i].errors;
-            let errorStr = "";
-            for (let j = 0; j < errors.length; j++) {
-                if (errorStr.length === 0) {
-                    errorStr = errorStr.concat("<ul>")
-                }
-                errorStr = errorStr.concat("<li>" + errors[j] + "</li>")
-            }
-            if (errorStr.length > 0) {
-                errorStr = errorStr.concat("</ul>")
-            }
-
-            $("#cList").append("<li>" +
-                dataPath + errorStr +
-                "</li>");
-        }
-    }
-
-    $(document).ready(function () {
-        if (!window.location.pathname.endsWith('/')) {
-            window.location.replace(window.location.pathname + '/');
-        }
-        $("#results").val("")
-
-        $("#load").click(function (evt) {
-            evt.preventDefault();
-            let schema = {
-                "$schema": "http://json-schema.org/draft-07/schema#",
-                "type": "object",
-                "properties": {
-                    "alias": {
-                        "description": "A sample unique identifier in a submission.",
-                        "type": "string"
-                    },
-                    "taxonId": {
-                        "description": "The taxonomy id for the sample species.",
-                        "type": "integer"
-                    },
-                    "taxon": {
-                        "description": "The taxonomy name for the sample species.",
-                        "type": "string"
-                    },
-                    "releaseDate": {
-                        "description": "Date from which this sample is released publicly.",
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "disease": {
-                        "description": "The disease for the sample species.",
-                        "type": "string",
-                        "graphRestriction": {
-                            "ontologies": ["obo:mondo", "obo:efo"],
-                            "classes": ["MONDO:0000001", "PATO:0000461"],
-                            "queryFields": ["obo_id", "label"],
-                            "includeSelf": true
-                        }
-                    },
-                    "disease_id": {
-                        "description": "The ontology id for the disease sample species.",
-                        "type": "string",
-                        "graphRestriction": {
-                            "ontologies": ["obo:mondo", "obo:efo"],
-                            "classes": ["MONDO:0000001", "PATO:0000461"],
-                            "includeSelf": true
-                        }
-                    }
-                },
-                "required": ["alias", "taxonId"]
-            };
-            let data = {
-                "alias": "MA456",
-                "taxonId": 9606,
-                "disease": "glioblastoma",
-                "disease_id": "MONDO:0018177"
-            };
-            $("#input").val(JSON.stringify(schema, null, 2));
-            $("#input2").val(JSON.stringify(data, null, 2));
-        });
-
-        $("#validate").click(function (event) {
-            event.preventDefault();
-        }).bind("click", function (e) {
-
-            var schema;
-            var instance;
-            var input = document.getElementById("input");
-            var input2 = document.getElementById("input2");
-            $("#results").empty();
-            $("#valid").hide();
-            input.classList.remove("is-invalid");
-            input2.classList.remove("is-invalid");
-
-            try {
-                schema = JSON.parse($("#input").val());
-            } catch (e) {
-                $("#failed").show();
-                input.classList.add('is-invalid')
-                $('#results').append("<p>Unable to parse the JSON in the input fields.</p>");
-            }
-            try {
-                instance = JSON.parse($("#input2").val());
-            } catch (e) {
-                $("#failed").show();
-                input2.classList.add('is-invalid')
-                $('#results').append("<p>Unable to parse the JSON in the input fields.</p>");
-            }
-
-            if (schema && instance) {
-                var submit = {
-                    "schema": schema,
-                    "data": instance
-                };
-
-                $.ajax({
-                    type: "POST",
-                    url: 'validate',
-                    data: JSON.stringify(submit),
-                    success: function (response) {
-
-                        if (response.length === 0) {
-                            $("#valid").show();
-                            $("#failed").hide();
-                            $("#results").empty();
-                        } else {
-                            $("#valid").hide();
-                            $("#failed").show();
-                            $('#results').append("<ul id='cList'></ul>");
-                            error_report(response);
-                        }
-                    },
-                    error: function (response) {
-                        $("#valid").hide();
-                        $("#failed").show();
-                        $("#results").html(JSON.stringify(response.responseJSON));
-
-                    },
-                    contentType: 'application/json'
-                });
-            }
-        });
-    });
-</script>
-
 </html>
